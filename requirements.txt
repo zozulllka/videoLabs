@@ -1,0 +1,10 @@
+# first_seminar.py
+numpy
+pillow
+pywavelets
+
+# tests (test_first_seminar.py)
+pytest
+scipy
+
+# Not a pip package: FFmpeg must be installed and on your PATH (used by ImageTool and the comparisons)

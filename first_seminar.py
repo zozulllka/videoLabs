@@ -2,6 +2,7 @@ import subprocess
 import numpy as np
 from PIL import Image
 import pywt
+import os
 
 
 # Question 2)
@@ -13,27 +14,29 @@ class ColorTranslator:
         return (y, u, v)
 
     def yuv_to_rgb(self, y, u, v):
-        r = round(float(y) + 1.140*float(v))
-        g = round(float(y) - 0.395*float(u) - 0.581*float(v))
-        b = round(float(y) + 2.032*float(u))
+        r = max(0, min(255, round(float(y) + 1.140*float(v))))
+        g = max(0, min(255, round(float(y) - 0.395*float(u) - 0.581*float(v))))
+        b = max(0, min(255, round(float(y) + 2.032*float(u))))
         return (r, g, b)
 
 ct = ColorTranslator()
-def test_color_translator():
-    r_test = input("r value: ")
-    g_test = input("g value: ")
-    b_test = input("b value: ")
+def demo_color_translator():
+    r_demo = input("r value: ")
+    g_demo = input("g value: ")
+    b_demo = input("b value: ")
 
-    y_test, u_test, v_test = ct.rgb_to_yuv(r_test, g_test, b_test)
-    r_result, g_result, b_result = ct.yuv_to_rgb(y_test, u_test, v_test)
+    y_demo, u_demo, v_demo = ct.rgb_to_yuv(r_demo, g_demo, b_demo)
+    r_result, g_result, b_result = ct.yuv_to_rgb(y_demo, u_demo, v_demo)
 
-    print("initial rgb: ", r_test, g_test, b_test)
-    print("yuv: ", y_test, u_test, v_test)
+    print("initial rgb: ", r_demo, g_demo, b_demo)
+    print("yuv: ", y_demo, u_demo, v_demo)
     print("resulting rgb: ", r_result, g_result, b_result)
+
+#demo_color_translator()
 
 """
     after translating the values RGB -> YUV -> RGB the values are not always the same.
-    sometimes it comes back +-1 off.
+    sometimes it comes back +-2 off.
     this has to do with the fact that I round the values to whole numbers but
     the calculations involve multiplication with floats
 """
@@ -41,8 +44,16 @@ def test_color_translator():
 
 """
 Question 3)
-    JPEG and video codec do this because the human eye is more sensetive to the change in
+    JPEG and video codecs do this because the human eye is more sensitive to the change in
     brightness than in color.
+
+    only chroma blur is very subtle, only luma blur is noticably blurred.
+
+    Sizes:
+    4:1:1: 172 KB
+    4:2:0: 171 KB
+    4:2:2: 213 KB
+    4:4:4: 286 KB
 """
 
 # Question 4)
@@ -51,10 +62,11 @@ class ImageTool:
         self.path = path
 
     def resize(self, factor, out_path, flags=None):
-        """Downscale by 1/factor using FFmpeg. flags: optional sws algorithm, e.g. 'nearest'."""
+        """Downscale by 1/factor using FFmpeg."""
         vf = f"scale=iw/{factor}:ih/{factor}"
         if flags:
             vf += f":flags={flags}"
+        os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
         cmd = ["ffmpeg", "-y", "-i", self.path, "-vf", vf, out_path]
         subprocess.run(cmd, check=True)
 
@@ -89,13 +101,16 @@ def zigzag(matrix):
                 solution[sum].append(matrix[i][j])
 
 
-    # print the solution as it as
+    # print the solution as it is
     #for i in solution:
     #    for j in i:
     #        print(j, end=" ")
-    return [int(x) for diagonal in solution for x in diagonal]
+    return [x.item() for diagonal in solution for x in diagonal]
 
 def inverse_zigzag(list, rows, columns):
+
+    if len(list) != rows * columns:
+        raise ValueError("The length of the list should equal rows*columns")
     matrix = np.zeros((rows, columns), dtype=np.asarray(list).dtype)
 
     k = 0
@@ -115,7 +130,7 @@ def inverse_zigzag(list, rows, columns):
     return matrix
 
 
-matrix = np.array([ [1,  2,  3,  4,  5,  6,  7,  8],
+matrix = np.array([ [1.1,  2,  3,  4,  5,  6,  7,  8],
                     [9,  10, 11, 12, 13, 14, 15, 16],
                     [17, 18, 19, 20, 21, 22, 23, 24],
                     [25, 26, 27, 28, 29, 30, 31, 32],
@@ -130,6 +145,12 @@ list = [1, 2, 9, 17, 10, 3, 4, 11, 18, 25, 33, 26, 19, 12, 5, 6, 13, 20, 27, 34,
 #print(inverse_zigzag(list, 8, 8))
 
 #print(inverse_zigzag(zigzag(matrix), 8, 8))
+
+"""
+    zigzag goes from low to high frequency, so the high-frequency coefficients
+    (which quantization turns into zeros) end up together in one long run of zeros
+    at the end, which RLE/Huffman compress well.
+"""
 
 
 # Question 6)
@@ -185,7 +206,7 @@ class BlockCodec:
         return np.clip(np.round(self.idct(self.dequantize(q))), 0, 255)
 
 
-def test_block_codec():
+def demo_block_codec():
     # smooth gradient + a bit of noise
     np.random.seed(0)
     row, col = np.mgrid[0:8, 0:8]
@@ -200,13 +221,15 @@ def test_block_codec():
         print("nonzero:", np.count_nonzero(q), "/ 64, bottom-right 4x4 nonzero:", np.count_nonzero(q[4:, 4:]), "/ 16, error:", round(error, 1))
         print()
 
-#test_block_codec()
+demo_block_codec()
 
 """
     when the quality goes down the quantization steps get bigger. The steps in the table are already
     bigger for high frequencies, so those coefficients are the first to round to 0.
-    at quality 90: 5 of 28 high-freq coefficients are nonzero, at quality 50 and below: 0.
-    at quality 5 only 3 of 64 coefficients are left (DC + 2 low freq) but the error (MSE) goes up from 18 to 104.
+    at quality 90: 33 of 64 high-freq coefficients are nonzero,
+    at quality 50: 15 of 64
+    at quality 20: 5 of 64.
+    at quality 5 only 3 of 64 coefficients are left (DC + 2 low freq) but the error (MSE) goes up from 12.9 to 135.2.
 """
 
 # Question 7)
@@ -243,12 +266,16 @@ series = [5, 0, 0, 0, 2, 2, 7, 0, 0, 0, 0, 0, 0, 0, 0]
 def mini_jpeg(gray, quality):
     h, w = gray.shape
     codec = BlockCodec(quality)
-    result = np.zeros((h, w))
+
+    # pad to a multiple of 8 by repeating the edge pixels
+    padded = np.pad(gray, ((0, -h % 8), (0, -w % 8)), mode="edge")
+    ph, pw = padded.shape
+    result = np.zeros((ph, pw))
     symbols = 0
 
-    for i in range(0, h, 8):
-        for j in range(0, w, 8):
-            block = gray[i:i+8, j:j+8]
+    for i in range(0, ph, 8):
+        for j in range(0, pw, 8):
+            block = padded[i:i+8, j:j+8]
 
             # encode: DCT + quantization -> zigzag -> RLE
             q = codec.encode(block)
@@ -259,13 +286,15 @@ def mini_jpeg(gray, quality):
             q_back = inverse_zigzag(rle_decode(encoded), 8, 8)
             result[i:i+8, j:j+8] = codec.decode(q_back)
 
-    return result, symbols
+    return result[:h, :w], symbols    # crop the padding off again
 
 def psnr(original, compressed):
     mse = np.mean((original - compressed) ** 2)
+    if mse == 0:
+        return float("inf")
     return 10 * np.log10(255**2 / mse)
 
-def test_mini_jpeg():
+def demo_mini_jpeg():
     gray = np.array(Image.open("input.png").convert("L"), dtype=float)
     h, w = gray.shape
     gray = gray[:h - h % 8, :w - w % 8]   # crop so the size is a multiple of 8
@@ -279,7 +308,7 @@ def test_mini_jpeg():
         # each symbol = value (2 bytes) + count (1 byte)
         print(f"mine quality {quality}: {symbols} symbols, ~{symbols*3} bytes, PSNR {psnr(gray, result):.2f} dB")
 
-#test_mini_jpeg()
+#demo_mini_jpeg()
 
 """
     results:
@@ -289,7 +318,7 @@ def test_mini_jpeg():
     mine quality 10:                42890 symbols, ~128670 bytes, PSNR 27.90 dB
 
     file size of ffmpeg image:      wc -c q8_ffmeg_31.jpg
-    PSNR:                           ffmpeg -i q8_ffmeg_31.jpg -i q8_gray.png -lavfi psnr -f null -
+    PSNR:                           ffmpeg -i q8_ffmpeg_31.jpg -i q8_gray.png -lavfi psnr -f null -
 
     ffmpeg q:v 2:                   95430 bytes, PSNR 47.73 dB
     ffmpeg q:v 10:                  48004 bytes, PSNR 35.23 dB
@@ -322,28 +351,30 @@ def test_dwt():
     # decoding gives the original back
     print("max difference after decode:", np.abs(dwt.decode(LL, LH, HL, HH) - gray).max())
 
-    # the detail subbands are mostly around 0, so I take abs and make them brighter to see something
+    LL_img = np.clip(LL / 2, 0, 255)
     LH_img = np.clip(np.abs(LH) * 4, 0, 255)
     HL_img = np.clip(np.abs(HL) * 4, 0, 255)
     HH_img = np.clip(np.abs(HH) * 4, 0, 255)
 
     # 2x2 picture: LL top left, HL top right, LH bottom left, HH bottom right
-    top = np.hstack([LL, HL_img])
+    top = np.hstack([LL_img, HL_img])
     bottom = np.hstack([LH_img, HH_img])
     Image.fromarray(np.vstack([top, bottom]).astype(np.uint8)).save("q9_subbands.png")
 
-test_dwt()
 """
     Output: max difference after decode: 1.7053025658242404e-13
 
     Battle:
     jpeg  q:v 31: 26351 bytes, PSNR 28.402473 dB, SSIM 0.917272
-    jpeg2000:     19560 bytes, PSNR 28.794414 dB, SSIM 0.905325
+    jpeg2000:     25600 bytes, PSNR 31.278903 dB, SSIM 0.937588
+
+    the difference is especially visible on the word 'yellow' which is show in the image q9/comparison2.png.
+    on jpeg clear 'steps' are visible, while jpeg2 preserves a better gradient, although it is a bit faded.
 
     jpeg2000 compresses better but the whole world still uses jpeg because it came first and was already
     implemented everywhere. Switching to a new format costs time, money and effort and people just don't
     want to invest those resources. As a wise person said: 'In our industry's history, the best encoding
     solution is not always the standardized nor most popular one. In a capitalist, globalized society,
-    the dominant codec often serves economic interests rather than being the most technically superior.'
+    the dominant codec often serves economic interests rather than being the most technically superior.' (Javi Brines)
 
 """
