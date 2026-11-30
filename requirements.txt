@@ -8,3 +8,7 @@ pytest
 scipy
 
 # Not a pip package: FFmpeg must be installed and on your PATH (used by ImageTool and the comparisons)
+
+# practice 1
+fastapi
+uvicorn[standard]
