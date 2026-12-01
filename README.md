@@ -62,3 +62,67 @@ Give your repo to an AI (ChatGPT, Claude, Copilot…) and ask for: (a) a code re
 Deliver AI_REVIEW.md with the prompts you used and a table: suggestion → accepted / rejected → why
 The tests must run (pytest). If a test fails, whose fault is it: yours or the AI's?
 Rejecting a bad suggestion with a good reason scores more than accepting everything.
+
+
+# Seminar 2 of Video Encoding
+## Questions:
+1) FastAPI + Docker
+Start a project called practice1 (continue from your S1 repo)
+Create an API with FastAPI (recommended) or any framework you like
+Add a GET /health endpoint that returns {"status": "ok"}
+Write a Dockerfile and run the API inside a container
+Deliver: screenshot of /docs served from the container
+
+2) FFmpeg in its own container
+Create a container whose only job is running FFmpeg (official image or your own)
+Bonus: a multi-stage Dockerfile that compiles FFmpeg with the libraries from S1, exercise 1
+Deliver: Dockerfile + output of docker run … ffmpeg -version
+
+3) Migrate S1
+Move your S1 code into a clean structure: app/ (API), services/ (your classes), tests/
+No copy-paste of one huge file: split it into modules that make sense. The AI can help, but you decide the structure
+Your S1 tests must keep passing
+Deliver: repo structure + S1 tests passing
+
+4) Four endpoints
+POST /color/rgb-to-yuv → JSON in, JSON out
+POST /image/resize → upload an image, get the resized image back
+POST /image/chroma → upload an image, choose 4:4:4 / 4:2:2 / 4:2:0, get it back
+POST /jpeg/encode → your mini-JPEG: returns the size and the PSNR
+Deliver: screenshot of each endpoint working in /docs
+
+5) docker-compose
+Use docker-compose to launch both containers and make them interact: the API calls the FFmpeg container
+How they talk is your decision. Recommended: a shared volume. Also valid: a tiny HTTP server in the FFmpeg container, a queue…
+Justify your choice in one paragraph, written by you, without AI
+Deliver: docker compose up working + the paragraph
+
+6) POST /battle
+Your JPEG vs JPEG2000 battle from S1 (exercise 9), now as a service
+Input: an image + a target file size. Output: JSON with PSNR and SSIM of each codec
+You can use AI. Save every prompt in PROMPTS.md, plus what you had to fix by hand
+Deliver: endpoint working + PROMPTS.md
+
+7) Tests
+Let the AI generate tests for every endpoint (FastAPI TestClient)
+Make them run inside Docker: docker compose run api pytest
+Coverage ≥ 70% with pytest-cov
+Deliver: coverage screenshot + one AI test that was wrong and how you fixed it
+
+8) README + architecture
+Ask the AI to generate a Mermaid architecture diagram from your code
+Check it: does it match what you really built? Fix it if not
+README: what it does, how to run it, curl examples for each endpoint
+Deliver: README that a mate could follow from scratch
+
+9) AI review: your infrastructure
+Give your Dockerfiles and compose file to an AI and ask for a review: image size, running as root, layer caching, secrets…
+Measure your image size before and after (docker images)
+AI_REVIEW.md: suggestion → accepted / rejected → why
+Rejecting a bad suggestion with a good reason scores more than accepting everything.
+
+10) AI as attacker
+Ask an AI to find ways to break your API: huge files, corrupt images, ../../etc/passwd as a file name, 100 requests at once…
+Try every attack for real. Fix the ones that work
+AI_ATTACKS.md: attack → did it work? → fix (link to the commit)
+The best attack that you find AND fix gets extra points.
