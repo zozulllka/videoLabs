@@ -8,7 +8,7 @@ write your suggestions in an md file. make a table 'suggestions' with a column o
 AI: Claude Sonnet 5.5
 
 
-# Code review: `first_seminar.py`
+# Code review for the tasks of S1
 
 I ran your code and the tests below (Python 3.12, numpy 2.5, FFmpeg 6.1). Everything in the table is something I checked by running it, not a style opinion, unless it says "optional".
 
