@@ -1,9 +1,9 @@
 # Seminar 1 Question 8)
 import numpy as np
 
-from block_codec import BlockCodec
-from rle import RLE
-from zigzag import Zigzag
+from services.block_codec import BlockCodec
+from services.rle import RLE
+from services.zigzag import Zigzag
 
 class MiniJPEG:
     def mini_jpeg(self, gray, quality):
@@ -37,5 +37,5 @@ class MiniJPEG:
     def psnr(self, original, compressed):
         mse = np.mean((original - compressed) ** 2)
         if mse == 0:
-            return float("inf")
+            return 99.0
         return 10 * np.log10(255**2 / mse)
