@@ -1,0 +1,2 @@
+## Question 5
+I opted for a shared volume becuase the 2 containers exchange image files with no new code, no ports and no extra libraries. This seems to me like the implementation that doesn't require too much effort and still works. an HTTP server would mean a second web service to build and maintain inside the FFmpeg container, and a queue would add a third container, which is not necessary here for this workload.

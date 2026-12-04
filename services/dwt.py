@@ -1,4 +1,4 @@
-# Question 9)
+# Seminar 1 Question 9)
 import pywt
 
 class DWT:

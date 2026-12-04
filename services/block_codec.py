@@ -1,4 +1,4 @@
-# Question 6)
+# Seminar 1 Question 6)
 import numpy as np
 
 # Standard JPEG luminance quantization table (quality 50)

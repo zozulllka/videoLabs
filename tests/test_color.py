@@ -60,7 +60,6 @@ def test_blue_can_be_off_by_two(t):
     assert abs(b2 - b) == 2
 
 
-@pytest.mark.xfail(reason="suggestion: clamp yuv_to_rgb output to 0..255", strict=False)
 def test_yuv_to_rgb_output_is_in_valid_range(t):
     # red -> yuv -> rgb gives g = -1 without clamping
     rgb = t.yuv_to_rgb(*t.rgb_to_yuv(255, 0, 0))

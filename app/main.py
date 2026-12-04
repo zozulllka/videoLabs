@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from services.color import ColorTranslator
 from services.image_tool import ImageTool
 from services.mini_jpeg import MiniJPEG
+from services import battle as battle_service
 
 app = FastAPI()
 
@@ -38,7 +39,7 @@ def rgb_to_yuv(rgb: RGB):
 @app.post("/image/resize")
 async def resize(
     file: UploadFile = File(...),
-    factor: int = 2
+    factor: int = Form(2, gt=0)
 ):
     data = await file.read()
     with tempfile.TemporaryDirectory() as tmp:
@@ -81,3 +82,13 @@ async def jpeg_encode(
     original = np.array(Image.open(io.BytesIO(data)).convert("L"), dtype=float)
     decoded, symbols = mj.mini_jpeg(original, quality)
     return {"symbols": symbols, "psnr": float(mj.psnr(original, decoded))}
+
+
+@app.post("/battle")
+def battle(
+    file: UploadFile = File(...),
+    target_bytes: int = Form(..., gt=0),
+):
+    data = file.file.read()
+    gray = np.array(Image.open(io.BytesIO(data)).convert("L"), dtype=float)
+    return {"target_bytes": target_bytes, **battle_service.run_battle(gray, target_bytes)}

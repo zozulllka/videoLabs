@@ -5,9 +5,12 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from services.image_tool import ImageTool
+from services.image_tool import ImageTool, SHARED
 
-needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+needs_ffmpeg = pytest.mark.skipif(
+    not SHARED.is_dir(),
+    reason="shared volume with the FFmpeg container not available",
+)
 
 
 def test_init_stores_path():
@@ -21,21 +24,20 @@ def captured(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)))
     return calls
 
-
-def test_command_without_flags(captured):
-    ImageTool("in.png").resize(2, "out.png")
-    cmd, kwargs = captured[0]
-    assert cmd[0] == "ffmpeg"
-    assert cmd[cmd.index("-i") + 1] == "in.png"
-    assert cmd[cmd.index("-vf") + 1] == "scale=iw/2:ih/2"
-    assert cmd[-1] == "out.png"
-    assert kwargs.get("check") is True
+def test_resize_without_flags(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr("services.image_tool._run_job", lambda *args: calls.append(args))
+    out = str(tmp_path / "out.png")
+    ImageTool("in.png").resize(2, out)
+    assert calls == [("in.png", out, "resize", 2, "")]
 
 
-def test_command_with_flags(captured):
-    ImageTool("in.png").resize(4, "out.png", flags="neighbor")
-    cmd, _ = captured[0]
-    assert cmd[cmd.index("-vf") + 1] == "scale=iw/4:ih/4:flags=neighbor"
+def test_resize_with_flags(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr("services.image_tool._run_job", lambda *args: calls.append(args))
+    out = str(tmp_path / "out.png")
+    ImageTool("in.png").resize(2, out, "lanczos")
+    assert calls == [("in.png", out, "resize", 2, "lanczos")]
 
 
 # ---- real ffmpeg
@@ -74,19 +76,26 @@ def test_neighbor_is_sharper_than_bicubic_on_noise(png, tmp_path):
 
 @needs_ffmpeg
 def test_unknown_flag_raises(png, tmp_path):
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(RuntimeError):
         ImageTool(str(png)).resize(2, str(tmp_path / "out.png"), flags="nearest")  # the name is 'neighbor'
 
 
 @needs_ffmpeg
 def test_missing_input_raises(tmp_path):
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(FileNotFoundError):
         ImageTool(str(tmp_path / "nope.png")).resize(2, str(tmp_path / "out.png"))
 
 
 @needs_ffmpeg
-@pytest.mark.xfail(reason="suggestion: os.makedirs(dirname(out_path), exist_ok=True) in resize()", strict=False)
 def test_resize_creates_missing_output_folder(png, tmp_path):
     out = tmp_path / "q4_resized" / "half.png"
     ImageTool(str(png)).resize(2, str(out))
     assert out.exists()
+
+
+def test_chroma_subsample(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr("services.image_tool._run_job", lambda *args: calls.append(args))
+    out = str(tmp_path / "out.png")
+    ImageTool("in.png").chroma_subsample(out, "4:2:0")
+    assert calls == [("in.png", out, "chroma", "4:2:0")]

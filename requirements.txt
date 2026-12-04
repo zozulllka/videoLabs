@@ -11,3 +11,6 @@ scipy
 fastapi
 uvicorn[standard]
 python-multipart
+scikit-image
+pytest-cov
+httpx

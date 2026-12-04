@@ -1,4 +1,4 @@
-# Question 7)
+# Seminar 1 Question 7)
 
 class RLE:
     def encode(self, values):

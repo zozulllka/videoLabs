@@ -1,128 +1,211 @@
-### videoLabs
+# videoLabs
 
-# Seminar 1 of Video Encoding
+A FastAPI service that wraps the video-coding experiments from Seminar 1:
 
-## Questions:
+- color conversion (RGB to YUV)
+- image resize and chroma subsampling (4:4:4 / 4:2:2 / 4:2:0), done by FFmpeg
+- a mini-JPEG codec (DCT, quantization, zigzag, RLE) that reports its size and PSNR
+- a "battle": mini-JPEG vs JPEG2000 at the same target file size, compared by PSNR and SSIM
 
-1) Install FFmpeg
-Install the latest FFmpeg on your laptop: compile it from source, use a static build, or run it in Docker
-Run ffmpeg -version and ffmpeg -codecs and upload the screenshots
-Bonus: compile it yourself with libx264, libx265, libsvtav1/libaom and libopenjpeg enabled
-If you don't finish, run history and upload the screenshots to prove you tried
+The app runs in one container and FFmpeg runs in a second one. They exchange files through a shared Docker volume.
 
-2) RGB ↔ YUV
-Start a script called first_seminar.py
-Create a class (e.g. ColorTranslator) with the methods rgb_to_yuv() and yuv_to_rgb() (use BT.601)
-Input as you want: hardcoded values, a text file, the command line… feel free
-Round trip: RGB → YUV → RGB. Do you get exactly the same values? If not, why not?
-
-3) The chroma lie
-With FFmpeg, export the same image in 4:4:4, 4:2:2, 4:2:0 and 4:1:1 (-pix_fmt yuv444p, yuv422p, yuv420p, yuv411p). Compare the file sizes
-Experiment: blur only the chroma (U, V) heavily. Then blur only the luma (Y). Which one do you notice?
-Hint: FFmpeg extractplanes / mergeplanes, or do it in Python
-Explain in 2-3 lines why JPEG and every video codec do this
-
-4) Resize with FFmpeg
-Use FFmpeg to resize an image to lower resolutions (e.g. 1/2, 1/4, 1/8)
-Create a method in your class to automate it (call FFmpeg from Python with subprocess)
-Which scaling algorithm does FFmpeg use by default? Try another one with -sws_flags and compare
-
-5) Zigzag
-Create a method zigzag() that reads an 8x8 matrix in zigzag (serpentine) order and returns a list of 64 values
-And inverse_zigzag(): back from the list to the 8x8 matrix
-Why this order? One line is enough
-Careful: zigzag is applied to the DCT coefficients, NOT to the bytes of the .jpg file!
-
-6) DCT + quantization
-Create a class that encodes and decodes an 8x8 block with the DCT (DCT-II and its inverse)
-Libraries allowed (scipy), or write it yourself for extra points
-Add quantization with the standard JPEG luminance table and a quality factor (1-100)
-Show what happens to the high-frequency coefficients when the quality goes down
-
-7) Run-length encoding
-Create a method that applies run-length encoding to a series of values (e.g. the output of your zigzag)
-And the decoder: back to the original series
-Bonus: Huffman coding of the RLE output
-
-8) Mini-JPEG vs FFmpeg
-Glue everything: grayscale image (or the Y channel) → 8x8 blocks → DCT → quantization → zigzag → RLE. Then decode it back to an image
-For 3 quality factors, report the "compressed" size (RLE symbols or bytes) and the PSNR against the original
-Compare with FFmpeg: ffmpeg -i img.png -q:v N out.jpg
-Use FFmpeg to get the b/w version with the hardest compression you can. Comment the results
-Your JPEG will lose against FFmpeg. That's fine. It must WORK.
-
-9) DWT: JPEG vs JPEG2000 battle
-Create a class that encodes and decodes with the DWT (PyWavelets allowed). Show the subbands LL, LH, HL, HH
-Battle: with FFmpeg, compress the same image to JPEG and to JPEG2000 at the same (small) file size
-Compare PSNR / SSIM (FFmpeg psnr and ssim filters) and the artifacts: blocking vs ringing/blur. Screenshots!
-One paragraph: if JPEG2000 wins… why is the whole world still using JPEG?
-
-10) AI code review (AI allowed, only here!)
-Give your repo to an AI (ChatGPT, Claude, Copilot…) and ask for: (a) a code review, (b) unit tests for each class and method
-Deliver AI_REVIEW.md with the prompts you used and a table: suggestion → accepted / rejected → why
-The tests must run (pytest). If a test fails, whose fault is it: yours or the AI's?
-Rejecting a bad suggestion with a good reason scores more than accepting everything.
+## Assignment structure
+After practice 1 the code is organized in modules but on top of the file it says to which question the code belongs.
+If a question requires a written answer, screenshots or output images, they are saved in the folder named after the assignment (e.g. seminar1). The written answers are in a file `written_answers.md` and the images are saved in folders with question numbers in the name.
 
 
-# Seminar 2 of Video Encoding
-## Questions:
-1) FastAPI + Docker
-Start a project called practice1 (continue from your S1 repo)
-Create an API with FastAPI (recommended) or any framework you like
-Add a GET /health endpoint that returns {"status": "ok"}
-Write a Dockerfile and run the API inside a container
-Deliver: screenshot of /docs served from the container
+## Endpoints
 
-2) FFmpeg in its own container
-Create a container whose only job is running FFmpeg (official image or your own)
-Bonus: a multi-stage Dockerfile that compiles FFmpeg with the libraries from S1, exercise 1
-Deliver: Dockerfile + output of docker run … ffmpeg -version
+| Method | Path | Input | Output |
+|---|---|---|---|
+| GET | `/health` | none | `{"status": "ok"}` |
+| POST | `/color/rgb-to-yuv` | JSON `r`, `g`, `b` (0 to 255) | JSON `y`, `u`, `v` |
+| POST | `/image/resize` | image + `factor` (+ optional `flags`) | resized JPEG |
+| POST | `/image/chroma` | image + `subsampling` | JPEG with that chroma subsampling |
+| POST | `/jpeg/encode` | image + `quality` (1 to 100) | JSON `symbols`, `psnr` |
+| POST | `/battle` | image + `target_bytes` | JSON with size, PSNR and SSIM per codec |
 
-3) Migrate S1
-Move your S1 code into a clean structure: app/ (API), services/ (your classes), tests/
-No copy-paste of one huge file: split it into modules that make sense. The AI can help, but you decide the structure
-Your S1 tests must keep passing
-Deliver: repo structure + S1 tests passing
+Interactive documentation (Swagger UI) is served at `http://localhost:8000/docs`.
 
-4) Four endpoints
-POST /color/rgb-to-yuv → JSON in, JSON out
-POST /image/resize → upload an image, get the resized image back
-POST /image/chroma → upload an image, choose 4:4:4 / 4:2:2 / 4:2:0, get it back
-POST /jpeg/encode → your mini-JPEG: returns the size and the PSNR
-Deliver: screenshot of each endpoint working in /docs
+## Architecture
 
-5) docker-compose
-Use docker-compose to launch both containers and make them interact: the API calls the FFmpeg container
-How they talk is your decision. Recommended: a shared volume. Also valid: a tiny HTTP server in the FFmpeg container, a queue…
-Justify your choice in one paragraph, written by you, without AI
-Deliver: docker compose up working + the paragraph
+```mermaid
+flowchart TB
+    client["Client<br/>curl or Swagger UI at /docs"]
 
-6) POST /battle
-Your JPEG vs JPEG2000 battle from S1 (exercise 9), now as a service
-Input: an image + a target file size. Output: JSON with PSNR and SSIM of each codec
-You can use AI. Save every prompt in PROMPTS.md, plus what you had to fix by hand
-Deliver: endpoint working + PROMPTS.md
+    subgraph compose["docker compose"]
+        subgraph api["api container: FastAPI, port 8000"]
+            main["app/main.py<br/>endpoints"]
+            color["services/color.py<br/>ColorTranslator"]
+            imgtool["services/image_tool.py<br/>ImageTool"]
+            mjpeg["services/mini_jpeg.py<br/>MiniJPEG"]
+            battle["services/battle.py<br/>run_battle"]
+            dwt["services/dwt.py<br/>DWT"]
+            codec["services/block_codec.py<br/>BlockCodec: DCT + quantization"]
+            zz["services/zigzag.py<br/>Zigzag"]
+            rle["services/rle.py<br/>RLE"]
+        end
 
-7) Tests
-Let the AI generate tests for every endpoint (FastAPI TestClient)
-Make them run inside Docker: docker compose run api pytest
-Coverage ≥ 70% with pytest-cov
-Deliver: coverage screenshot + one AI test that was wrong and how you fixed it
+        vol[("shared volume<br/>/shared")]
 
-8) README + architecture
-Ask the AI to generate a Mermaid architecture diagram from your code
-Check it: does it match what you really built? Fix it if not
-README: what it does, how to run it, curl examples for each endpoint
-Deliver: README that a mate could follow from scratch
+        subgraph ff["ffmpeg container"]
+            worker["worker.sh<br/>watches /shared for jobs"]
+            ffmpeg["ffmpeg"]
+        end
+    end
 
-9) AI review: your infrastructure
-Give your Dockerfiles and compose file to an AI and ask for a review: image size, running as root, layer caching, secrets…
-Measure your image size before and after (docker images)
-AI_REVIEW.md: suggestion → accepted / rejected → why
-Rejecting a bad suggestion with a good reason scores more than accepting everything.
+    client -->|HTTP| main
+    main -->|"/color/rgb-to-yuv"| color
+    main -->|"/image/resize, /image/chroma"| imgtool
+    main -->|"/jpeg/encode"| mjpeg
+    main -->|"/battle"| battle
+    battle --> mjpeg
+    battle --> dwt
+    battle --> rle
+    mjpeg --> codec
+    mjpeg --> zz
+    mjpeg --> rle
+    imgtool -->|"input file + job"| vol
+    vol -->|"input file + job"| worker
+    worker --> ffmpeg
+    ffmpeg -->|"output file + done marker"| vol
+    vol -->|"output file"| imgtool
+```
 
-10) AI as attacker
-Ask an AI to find ways to break your API: huge files, corrupt images, ../../etc/passwd as a file name, 100 requests at once…
-Try every attack for real. Fix the ones that work
-AI_ATTACKS.md: attack → did it work? → fix (link to the commit)
-The best attack that you find AND fix gets extra points.
+### How the containers talk
+
+`/image/resize` and `/image/chroma` need FFmpeg, which is not installed in the API container. For each request:
+
+1. `ImageTool` copies the input image to `/shared` and writes a small job file (operation + parameters).
+2. `worker.sh` in the FFmpeg container picks up the job, validates its parameters, runs FFmpeg and writes the output next to the input, followed by a `.done` marker (or an `.err` file if FFmpeg failed).
+3. `ImageTool` waits for the marker (30 second timeout), reads the output, returns it and cleans up the job's files.
+
+### How `/battle` compares the codecs
+
+Each codec is searched with a binary search until its size is as close as possible to `target_bytes` without going over: `quality` (1 to 100) for the mini-JPEG, and a quantization step for the wavelet codec (Haar DWT + quantization + RLE, standing in for JPEG2000). The result reports the parameter that was chosen, plus PSNR and SSIM against the original.
+
+Size is estimated as the number of RLE symbols times 2 bytes (one run/value pair), using the same estimate for both codecs. These are not real file sizes.
+
+## Requirements
+
+- Docker Desktop (or Docker Engine with the Compose plugin). Nothing else needs to be installed.
+
+## How to run
+
+```bash
+git clone https://github.com/zozulllka/videoLabs.git
+cd videoLabs
+docker compose up --build
+```
+
+Wait until the log shows that Uvicorn is running on `0.0.0.0:8000`, then open <http://localhost:8000/docs>.
+
+To stop: press Ctrl+C, then remove the containers with:
+
+```bash
+docker compose down
+```
+
+## curl examples
+
+The image examples assume a file called `photo.jpg` (JPG or PNG) in the folder where you run the command. For `/jpeg/encode` and `/battle`, use an image of about 512x512 pixels or smaller, because the mini-JPEG is written in pure Python and is slow on large images.
+
+### GET /health
+
+```bash
+curl http://localhost:8000/health
+```
+
+```json
+{"status":"ok"}
+```
+
+### POST /color/rgb-to-yuv
+
+```bash
+curl -X POST http://localhost:8000/color/rgb-to-yuv \
+  -H "Content-Type: application/json" \
+  -d '{"r": 255, "g": 0, "b": 0}'
+```
+
+```json
+{"y":76,"u":-37,"v":157}
+```
+
+Each of `r`, `g`, `b` must be an integer from 0 to 255, otherwise the API answers with a 422 error.
+
+### POST /image/resize
+
+Downscales the image by `1/factor`. `flags` is optional and sets the scaling algorithm: `bilinear`, `bicubic`, `lanczos` or `neighbor`.
+
+```bash
+curl -X POST http://localhost:8000/image/resize \
+  -F "file=@photo.jpg" \
+  -F "factor=2" \
+  -F "flags=bicubic" \
+  -o resized.jpg
+```
+
+### POST /image/chroma
+
+`subsampling` is one of `4:4:4`, `4:2:2` or `4:2:0`.
+
+```bash
+curl -X POST http://localhost:8000/image/chroma \
+  -F "file=@photo.jpg" \
+  -F "subsampling=4:2:0" \
+  -o chroma.jpg
+```
+
+Both image endpoints return a JPEG.
+
+### POST /jpeg/encode
+
+Runs the mini-JPEG round trip (encode, then decode) on a grayscale version of the image. `quality` is optional (default 50, range 1 to 100).
+
+```bash
+curl -X POST http://localhost:8000/jpeg/encode \
+  -F "file=@photo.jpg" \
+  -F "quality=50"
+```
+
+| Field | Meaning |
+|---|---|
+| `symbols` | number of RLE symbols produced (the size measure) |
+| `psnr` | PSNR in dB between the original and the decoded image (99.0 means identical) |
+
+### POST /battle
+
+`target_bytes` is the size budget each codec has to fit into.
+
+```bash
+curl -X POST http://localhost:8000/battle \
+  -F "file=@photo.jpg" \
+  -F "target_bytes=20000"
+```
+
+The response has the requested `target_bytes` plus one object for `jpeg` and one for `jpeg2000`:
+
+| Field | Meaning |
+|---|---|
+| `size_bytes` | estimated size the codec ended up with (at most `target_bytes`, unless even its lowest setting is larger) |
+| `parameter` | quality (for `jpeg`) or quantization step (for `jpeg2000`) that was chosen |
+| `psnr` | PSNR in dB against the original (higher is better) |
+| `ssim` | structural similarity, 0 to 1 (higher is better) |
+
+## Tests
+
+```bash
+docker compose build
+docker compose run --rm api pytest
+```
+
+Rebuild first after every code change, because the code and tests are copied into the image at build time. Running the tests also starts the FFmpeg container, so the image endpoint tests go through the real worker. A coverage report is printed at the end. Add `-rs` to see which tests were skipped and why.
+
+
+## Troubleshooting
+
+- **`failed to connect to the docker API`**: Docker Desktop is not running. Start it and wait until it says the engine is running.
+- **Port 8000 already in use**: change the mapping in `docker-compose.yml` (for example `"8080:8000"`) and open `localhost:8080/docs`.
+- **Image endpoints time out or return a 500 error**: the FFmpeg container is probably not running. Check with `docker compose ps` and `docker compose logs ffmpeg`.
+- **`/bin/sh^M: bad interpreter` in the ffmpeg logs**: `ffmpeg/worker.sh` was saved with Windows line endings. Convert it to LF line endings and rebuild.

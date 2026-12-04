@@ -55,7 +55,6 @@ def test_to_list_does_not_modify_input(zz):
     assert (m == before).all()
 
 
-@pytest.mark.xfail(reason="suggestion: don't cast to int() in to_list, floats get truncated", strict=False)
 def test_to_list_keeps_float_values(zz):
     assert zz.to_list(np.array([[1.5, 2.5], [3.5, 4.5]])) == [1.5, 2.5, 3.5, 4.5]
 
@@ -87,7 +86,6 @@ def test_to_matrix_too_short_list_raises(zz):
         zz.to_matrix([1, 2, 3], 2, 2)
 
 
-@pytest.mark.xfail(reason="suggestion: check len(values) == rows*columns and raise ValueError", strict=False)
 def test_to_matrix_too_long_list_raises(zz):
     with pytest.raises(ValueError):
         zz.to_matrix([1, 2, 3, 4, 5], 2, 2)
