@@ -1,16 +1,16 @@
 # first_seminar.py
-numpy
-pillow
-pywavelets
+numpy==2.5.5
+pillow==13.0.0
+PyWavelets==1.10.0
 
 # tests (test_first_seminar.py)
-pytest
-scipy
+pytest==9.2.0
+scipy==1.18.1
 
 # practice 1
-fastapi
-uvicorn[standard]
-python-multipart
-scikit-image
-pytest-cov
-httpx
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+scikit-image==0.26.0
+pytest-cov==7.1.0
+httpx==0.29.0
