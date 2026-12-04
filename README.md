@@ -13,6 +13,8 @@ The app runs in one container and FFmpeg runs in a second one. They exchange fil
 After practice 1 the code is organized in modules but on top of the file it says to which question the code belongs.
 If a question requires a written answer, screenshots or output images, they are saved in the folder named after the assignment (e.g. seminar1). The written answers are in a file `written_answers.md` and the images are saved in folders with question numbers in the name.
 
+*Unfortunately I did not have time to fix what didn't work after question 10 :(*
+
 
 ## Endpoints
 
