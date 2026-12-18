@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import app
+from services.video_tool import VideoTool
 
 client = TestClient(app)
 
@@ -117,3 +118,20 @@ def test_battle_both_codecs_respect_the_target():
 def test_battle_requires_a_target():
     r = client.post("/battle", files=upload())
     assert r.status_code == 422
+
+
+def test_video_resolution_rejects_unknown_option():
+    r = client.post("/video/resolution", data={"resolution": "999p"})
+    assert r.status_code == 422
+
+
+def test_video_resolution_rejects_long_duration():
+    r = client.post("/video/resolution", data={"duration": 300})
+    assert r.status_code == 422
+
+
+def test_video_tool_sends_the_right_job(monkeypatch):
+    calls = []
+    monkeypatch.setattr("services.video_tool._run_job", lambda *a, **k: calls.append((a, k)))
+    VideoTool().change_resolution("720p", 30, 10, "out.mp4")
+    assert calls == [((None, "out.mp4", "video", 720, 30, 10), {"out_ext": "mp4", "timeout": 120})]

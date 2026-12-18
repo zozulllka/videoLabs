@@ -5,8 +5,12 @@ while true; do
   for job in *.job; do
     [ -e "$job" ] || continue
     id="${job%.job}"
-    { read -r op; read -r a; read -r b; } < "$job"
+    { read -r op; read -r a; read -r b; read -r c; } < "$job"
     rm -f "$job"
+
+    input="$id.in"
+    ext=jpg
+    pre=""
 
     case "$op" in
       resize)
@@ -25,10 +29,109 @@ while true; do
           4:2:0) opts="-pix_fmt yuvj420p" ;;
           *) echo "bad subsampling" > "$id.err"; continue ;;
         esac ;;
+      video)
+        case "$a$b$c" in
+          *[!0-9]*) echo "bad number" > "$id.err"; continue ;;
+        esac
+        if [ -z "$a" ] || [ -z "$b" ] || [ -z "$c" ] \
+           || [ "$a" -lt 16 ] || [ "$a" -gt 2160 ] || [ "$c" -lt 1 ] || [ "$c" -gt 60 ]; then
+          echo "bad number" > "$id.err"; continue
+        fi
+        input=/videos/bbb.mp4
+        [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
+        ext=mp4
+        pre="-ss $b"
+        opts="-t $c -vf scale=-2:$a -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -movflags +faststart" ;;
+      vchroma)
+        case "$a" in
+          4:4:4) pix=yuv444p ;;
+          4:2:2) pix=yuv422p ;;
+          4:2:0) pix=yuv420p ;;
+          *) echo "bad subsampling" > "$id.err"; continue ;;
+        esac
+        case "$b$c" in
+          *[!0-9]*) echo "bad number" > "$id.err"; continue ;;
+        esac
+        if [ -z "$b" ] || [ -z "$c" ] || [ "$c" -lt 1 ] || [ "$c" -gt 60 ]; then
+          echo "bad number" > "$id.err"; continue
+        fi
+        input=/videos/bbb.mp4
+        [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
+        ext=mp4
+        pre="-ss $b"
+        opts="-t $c -c:v libx264 -preset veryfast -crf 23 -pix_fmt $pix -an -movflags +faststart" ;;
+      probe)
+        input=/videos/bbb.mp4
+        [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
+        if ffprobe -v error -print_format json -show_format -show_streams "$input" \
+            > "$id.out.json" 2> "$id.log"; then
+          touch "$id.done"
+        else
+          mv "$id.log" "$id.err"
+        fi
+        continue ;;
+      package)
+        case "$a" in
+          ''|*[!0-9]*) echo "bad number" > "$id.err"; continue ;;
+        esac
+        input=/videos/bbb.mp4
+        [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
+        ext=mp4
+        pre="-ss $a"
+        opts="-t 20 -map 0:v:0 -map 0:a:0 -map 0:a:0 -map 0:a:0"
+        opts="$opts -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p"
+        opts="$opts -c:a:0 aac -ac:a:0 1 -b:a:0 128k -metadata:s:a:0 title=AAC-mono"
+        opts="$opts -c:a:1 libmp3lame -ac:a:1 2 -b:a:1 96k -metadata:s:a:1 title=MP3-stereo"
+        opts="$opts -c:a:2 ac3 -b:a:2 256k -metadata:s:a:2 title=AC3"
+        opts="$opts -movflags +faststart" ;;
+      tracks)
+        if ffprobe -v error -print_format json -show_format -show_streams "$input" \
+            > "$id.out.json" 2> "$id.log"; then
+          touch "$id.done"
+        else
+          mv "$id.log" "$id.err"
+        fi
+        continue ;;
+      vectors)
+        case "$a" in
+          both)    vf="codecview=block=1:mv=pf+bf+bb" ;;
+          vectors) vf="codecview=mv=pf+bf+bb" ;;
+          blocks)  vf="codecview=block=1" ;;
+          *) echo "bad mode" > "$id.err"; continue ;;
+        esac
+        case "$b$c" in
+          *[!0-9]*) echo "bad number" > "$id.err"; continue ;;
+        esac
+        if [ -z "$b" ] || [ -z "$c" ] || [ "$c" -lt 1 ] || [ "$c" -gt 20 ]; then
+          echo "bad number" > "$id.err"; continue
+        fi
+        input=/videos/bbb.mp4
+        [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
+        ext=mp4
+        pre="-ss $b -flags2 +export_mvs -export_side_data venc_params"
+        opts="-t $c -vf $vf -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -an -movflags +faststart" ;;
+      histogram)
+        case "$a$b" in
+          *[!0-9]*) echo "bad number" > "$id.err"; continue ;;
+        esac
+        if [ -z "$a" ] || [ -z "$b" ] || [ "$b" -lt 1 ] || [ "$b" -gt 20 ]; then
+          echo "bad number" > "$id.err"; continue
+        fi
+        input=/videos/bbb.mp4
+        [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
+        if ffmpeg -nostdin -y -ss "$a" -i "$input" -t "$b" \
+            -vf "split[v][h];[h]histogram=level_height=140:scale_height=10,scale=384:-2[hist];[v][hist]overlay=W-w-20:H-h-20" \
+            -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -an -movflags +faststart \
+            "$id.out.mp4" > "$id.log" 2>&1; then
+          touch "$id.done"
+        else
+          mv "$id.log" "$id.err"
+        fi
+        continue ;;
       *) echo "bad operation" > "$id.err"; continue ;;
     esac
 
-    if ffmpeg -nostdin -y -i "$id.in" $opts "$id.out.jpg" > "$id.log" 2>&1; then
+    if ffmpeg -nostdin -y $pre -i "$input" $opts "$id.out.$ext" > "$id.log" 2>&1; then
       touch "$id.done"
     else
       mv "$id.log" "$id.err"

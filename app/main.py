@@ -4,7 +4,7 @@ import tempfile
 from typing import Literal
 
 import numpy as np
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.responses import Response
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -13,6 +13,7 @@ from services.color import ColorTranslator
 from services.image_tool import ImageTool
 from services.mini_jpeg import MiniJPEG
 from services import battle as battle_service
+from services.video_tool import VideoTool
 
 app = FastAPI()
 
@@ -23,6 +24,7 @@ def health():
 
 color = ColorTranslator()
 mj = MiniJPEG()
+video_tool = VideoTool()
 
 class RGB(BaseModel):
     r: int = Field(ge=0, le=255)
@@ -92,3 +94,141 @@ def battle(
     data = file.file.read()
     gray = np.array(Image.open(io.BytesIO(data)).convert("L"), dtype=float)
     return {"target_bytes": target_bytes, **battle_service.run_battle(gray, target_bytes)}
+
+@app.post("/video/resolution")
+def video_resolution(
+    resolution: Literal["240p", "360p", "480p", "720p", "1080p"] = Form("360p"),
+    start: int = Form(0, ge=0, le=550),
+    duration: int = Form(10, ge=1, le=30),
+):
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = os.path.join(tmp, "out.mp4")
+        try:
+            video_tool.change_resolution(resolution, start, duration, out_path)
+        except TimeoutError:
+            raise HTTPException(504, "video processing timed out")
+        except RuntimeError:
+            raise HTTPException(502, "video processing failed")
+        with open(out_path, "rb") as f:
+            data = f.read()
+    return Response(
+        content=data,
+        media_type="video/mp4",
+        headers={"Content-Disposition": f'attachment; filename="bbb_{resolution}.mp4"'},
+    )
+@app.post("/video/chroma")
+def video_chroma(
+    subsampling: Literal["4:4:4", "4:2:2", "4:2:0"] = Form(...),
+    start: int = Form(0, ge=0, le=550),
+    duration: int = Form(10, ge=1, le=30),
+):
+    name = subsampling.replace(":", "")
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = os.path.join(tmp, "out.mp4")
+        try:
+            video_tool.change_chroma(subsampling, start, duration, out_path)
+        except TimeoutError:
+            raise HTTPException(504, "video processing timed out")
+        except RuntimeError:
+            raise HTTPException(502, "video processing failed")
+        with open(out_path, "rb") as f:
+            data = f.read()
+    return Response(
+        content=data,
+        media_type="video/mp4",
+        headers={"Content-Disposition": f'attachment; filename="bbb_{name}.mp4"'},
+    )
+
+@app.get("/video/info")
+def video_info():
+    try:
+        return video_tool.info()
+    except TimeoutError:
+        raise HTTPException(504, "video processing timed out")
+    except RuntimeError:
+        raise HTTPException(502, "video processing failed")
+
+@app.post("/video/package")
+def video_package(start: int = Form(0, ge=0, le=550)):
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = os.path.join(tmp, "out.mp4")
+        try:
+            video_tool.package(start, out_path)
+        except TimeoutError:
+            raise HTTPException(504, "video processing timed out")
+        except RuntimeError:
+            raise HTTPException(502, "video processing failed")
+        with open(out_path, "rb") as f:
+            data = f.read()
+    return Response(
+        content=data,
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'attachment; filename="bbb_4tracks.mp4"'},
+    )
+
+MAX_TRACKS_UPLOAD = 100 * 1024 * 1024  # 100 MB
+
+
+@app.post("/video/tracks")
+def video_tracks(file: UploadFile = File(...)):
+    with tempfile.TemporaryDirectory() as tmp:
+        in_path = os.path.join(tmp, "in.mp4")
+        size = 0
+        with open(in_path, "wb") as f:
+            while chunk := file.file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_TRACKS_UPLOAD:
+                    raise HTTPException(413, "file too large")
+                f.write(chunk)
+        try:
+            info = video_tool.tracks(in_path)
+        except TimeoutError:
+            raise HTTPException(504, "video processing timed out")
+        except RuntimeError:
+            raise HTTPException(400, "could not read this file")
+    if "mp4" not in info["container"].split(","):
+        raise HTTPException(415, "not an MP4 file")
+    return info
+
+@app.post("/video/vectors")
+def video_vectors(
+    mode: Literal["both", "vectors", "blocks"] = Form("both"),
+    start: int = Form(0, ge=0, le=550),
+    duration: int = Form(5, ge=1, le=20),
+):
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = os.path.join(tmp, "out.mp4")
+        try:
+            video_tool.show_vectors(mode, start, duration, out_path)
+        except TimeoutError:
+            raise HTTPException(504, "video processing timed out")
+        except RuntimeError:
+            raise HTTPException(502, "video processing failed")
+        with open(out_path, "rb") as f:
+            data = f.read()
+    return Response(
+        content=data,
+        media_type="video/mp4",
+        headers={"Content-Disposition": f'attachment; filename="bbb_{mode}.mp4"'},
+    )
+
+@app.post("/video/histogram")
+def video_histogram(
+    start: int = Form(0, ge=0, le=550),
+    duration: int = Form(5, ge=1, le=20),
+):
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = os.path.join(tmp, "out.mp4")
+        try:
+            video_tool.yuv_histogram(start, duration, out_path)
+        except TimeoutError:
+            raise HTTPException(504, "video processing timed out")
+        except RuntimeError:
+            raise HTTPException(502, "video processing failed")
+        with open(out_path, "rb") as f:
+            data = f.read()
+    return Response(
+        content=data,
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'attachment; filename="bbb_yuv_histogram.mp4"'},
+    )

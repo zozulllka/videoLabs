@@ -125,3 +125,40 @@ Ask an AI to find ways to break your API: huge files, corrupt images, ../../etc/
 Try every attack for real. Fix the ones that work
 AI_ATTACKS.md: attack → did it work? → fix (link to the commit)
 The best attack that you find AND fix gets extra points.
+
+
+# Seminar 2 of Video Encoding
+## Questions:
+1) Give the AI some context
+Write an AI_CONTEXT.md (or CLAUDE.md / AGENTS.md) for your repo: architecture, conventions, how you call FFmpeg, how you test
+Set up an AI coding agent of your choice on your repo and feed it this file
+Give the agent the same task with and without the context file. What changes?
+
+2) Resolution
+Create an endpoint to change the resolution of Big Buck Bunny (FFmpeg in the backend)
+Free interpretation: output as you want
+
+3) Chroma subsampling
+Create an endpoint to change the chroma subsampling of a video
+Compare file sizes: 4:4:4 vs 4:2:2 vs 4:2:0
+
+4) Video info
+Create an endpoint that reads a video and returns at least 5 relevant data
+Use ffprobe with JSON output: codec, profile/level, bitrate, fps, pix_fmt, duration…
+
+5) The BBB container
+Cut BBB into a 20 seconds video
+Export its audio as AAC mono, as MP3 stereo with a lower bitrate, and as AC3
+Package the video + the 3 audio tracks in a single .mp4 with FFmpeg
+
+6) Track counter
+Create an endpoint that reads an MP4 and says how many tracks it contains
+And the type and codec of each track
+
+7) Macroblocks & motion vectors
+Create an endpoint that outputs a video showing the macroblocks and the motion vectors
+Warning: the AI will probably get this one wrong. Verify everything
+
+8) YUV histogram
+Create an endpoint that outputs a video showing the YUV histogram
+Hint: FFmpeg histogram filter
