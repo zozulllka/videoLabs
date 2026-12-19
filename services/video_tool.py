@@ -49,6 +49,14 @@ class VideoTool:
         _run_job(None, out_path, "histogram", start, duration,
                  out_ext="mp4", timeout=VIDEO_TIMEOUT)
 
+    def gop(self, g, bf, start):
+        """Encode a 10 s clip with the given -g and -bf and report its frame types and sizes."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, "gop.json")
+            _run_job(None, out_path, "gop", g, bf, start, out_ext="json", timeout=VIDEO_TIMEOUT)
+            with open(out_path) as f:
+                return {"g": g, "bf": bf, **summarize_gop(json.load(f))}
+
 
 def summarize(probe):
     """Pick the useful fields out of ffprobe's JSON (-show_format -show_streams)."""
@@ -99,4 +107,27 @@ def list_tracks(probe):
         "container": probe["format"]["format_name"],
         "track_count": len(tracks),
         "tracks": tracks,
+    }
+
+def summarize_gop(probe):
+    """Frame types and sizes from ffprobe's JSON (frame=pict_type,pkt_size)."""
+    frames = probe["frames"]
+    types = "".join(f["pict_type"] for f in frames)
+    sizes = [int(f["pkt_size"]) for f in frames]
+
+    by_type = {}
+    for t in "IPB":
+        t_sizes = [s for ty, s in zip(types, sizes) if ty == t]
+        if t_sizes:
+            by_type[t] = {
+                "count": len(t_sizes),
+                "avg_bytes": round(sum(t_sizes) / len(t_sizes)),
+                "total_bytes": sum(t_sizes),
+            }
+    return {
+        "frame_count": len(frames),
+        "types": types,
+        "sizes": sizes,
+        "total_bytes": sum(sizes),
+        "by_type": by_type,
     }

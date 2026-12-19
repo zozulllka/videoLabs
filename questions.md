@@ -162,3 +162,8 @@ Warning: the AI will probably get this one wrong. Verify everything
 8) YUV histogram
 Create an endpoint that outputs a video showing the YUV histogram
 Hint: FFmpeg histogram filter
+
+9) GOP explorer
+Create an endpoint that returns the frame type sequence (I / P / B) and the size of each frame
+Encode BBB with different -g and -bf values and compare
+Explain what you see in one paragraph, written by you, without AI

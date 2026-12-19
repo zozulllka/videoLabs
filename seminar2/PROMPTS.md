@@ -178,3 +178,23 @@ A `POST /video/histogram` endpoint that takes a clip from the Big Buck Bunny fil
 ### What I had to fix by hand
 
 - nothing
+
+## Q9: GOP explorer
+
+### Prompt
+
+> 9) GOP explorer
+>
+> * Create an endpoint that returns the frame type sequence (I / P / B) and the size of each frame
+> * Encode BBB with different -g and -bf values and compare
+> * Explain what you see in one paragraph
+>
+> Deliver: JSON or chart + your own paragraph
+
+### What I got
+
+A `POST /video/gop` endpoint that encodes a 10-second clip of the Big Buck Bunny file on the server with libx264 using the `-g` (keyframe interval) and `-bf` (B-frames) values I send, then runs `ffprobe` on the result and returns JSON with the frame type sequence (display order), the size of every frame, and the count, average and total size per frame type. Scene-cut detection (`-sc_threshold 0`) and adaptive B-frame placement (`-b_strategy 0`) are turned off so the settings give a regular structure. It uses the same shared-volume job protocol as the other video endpoints: a new `gop` operation in `worker.sh` and a `gop()` method on `VideoTool`. It also gave a curl loop for six combinations, a script that prints a comparison table, an optional matplotlib chart, checks for the output, and two tests. The explanation paragraph is mine.
+
+### What I had to fix by hand
+
+- nothing

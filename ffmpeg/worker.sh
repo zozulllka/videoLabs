@@ -128,6 +128,26 @@ while true; do
           mv "$id.log" "$id.err"
         fi
         continue ;;
+      gop)
+        case "$a$b$c" in
+          *[!0-9]*) echo "bad number" > "$id.err"; continue ;;
+        esac
+        if [ -z "$a" ] || [ -z "$b" ] || [ -z "$c" ] \
+           || [ "$a" -lt 1 ] || [ "$a" -gt 600 ] || [ "$b" -gt 16 ]; then
+          echo "bad number" > "$id.err"; continue
+        fi
+        input=/videos/bbb.mp4
+        [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
+        if ffmpeg -nostdin -y -ss "$c" -i "$input" -t 10 -an \
+            -c:v libx264 -preset veryfast -crf 23 -g "$a" -bf "$b" -sc_threshold 0 -b_strategy 0 \
+            "$id.gop.mp4" > "$id.log" 2>&1 \
+          && ffprobe -v error -select_streams v:0 -show_entries frame=pict_type,pkt_size \
+            -of json "$id.gop.mp4" > "$id.out.json" 2>> "$id.log"; then
+          touch "$id.done"
+        else
+          mv "$id.log" "$id.err"
+        fi
+        continue ;;
       *) echo "bad operation" > "$id.err"; continue ;;
     esac
 

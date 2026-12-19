@@ -232,3 +232,16 @@ def video_histogram(
         media_type="video/mp4",
         headers={"Content-Disposition": 'attachment; filename="bbb_yuv_histogram.mp4"'},
     )
+
+@app.post("/video/gop")
+def video_gop(
+    g: int = Form(30, ge=1, le=600),
+    bf: int = Form(2, ge=0, le=16),
+    start: int = Form(0, ge=0, le=550),
+):
+    try:
+        return video_tool.gop(g, bf, start)
+    except TimeoutError:
+        raise HTTPException(504, "video processing timed out")
+    except RuntimeError:
+        raise HTTPException(502, "video processing failed")
