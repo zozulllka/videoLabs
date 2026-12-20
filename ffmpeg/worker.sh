@@ -5,7 +5,7 @@ while true; do
   for job in *.job; do
     [ -e "$job" ] || continue
     id="${job%.job}"
-    { read -r op; read -r a; read -r b; read -r c; } < "$job"
+    { read -r op; read -r a; read -r b; read -r c; read -r d; } < "$job"
     rm -f "$job"
 
     input="$id.in"
@@ -37,11 +37,21 @@ while true; do
            || [ "$a" -lt 16 ] || [ "$a" -gt 2160 ] || [ "$c" -lt 1 ] || [ "$c" -gt 60 ]; then
           echo "bad number" > "$id.err"; continue
         fi
-        input=/videos/bbb.mp4
+        rate="-crf 23"
+        if [ -n "$d" ]; then
+          case "$d" in
+            *[!0-9]*) echo "bad bitrate" > "$id.err"; continue ;;
+          esac
+          if [ "$d" -lt 100 ] || [ "$d" -gt 20000 ]; then
+            echo "bad bitrate" > "$id.err"; continue
+          fi
+          rate="-b:v ${d}k -maxrate $((d * 107 / 100))k -bufsize $((d * 3 / 2))k -g 60 -keyint_min 60 -sc_threshold 0 -an"
+        fi
+        if [ -f "$id.in" ]; then input="$id.in"; else input=/videos/bbb.mp4; fi
         [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
         ext=mp4
         pre="-ss $b"
-        opts="-t $c -vf scale=-2:$a -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -movflags +faststart" ;;
+        opts="-t $c -vf scale=-2:$a -c:v libx264 -preset veryfast $rate -pix_fmt yuv420p -c:a aac -movflags +faststart" ;;
       vchroma)
         case "$a" in
           4:4:4) pix=yuv444p ;;
@@ -55,13 +65,13 @@ while true; do
         if [ -z "$b" ] || [ -z "$c" ] || [ "$c" -lt 1 ] || [ "$c" -gt 60 ]; then
           echo "bad number" > "$id.err"; continue
         fi
-        input=/videos/bbb.mp4
+        if [ -f "$id.in" ]; then input="$id.in"; else input=/videos/bbb.mp4; fi
         [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
         ext=mp4
         pre="-ss $b"
         opts="-t $c -c:v libx264 -preset veryfast -crf 23 -pix_fmt $pix -an -movflags +faststart" ;;
       probe)
-        input=/videos/bbb.mp4
+        if [ -f "$id.in" ]; then input="$id.in"; else input=/videos/bbb.mp4; fi
         [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
         if ffprobe -v error -print_format json -show_format -show_streams "$input" \
             > "$id.out.json" 2> "$id.log"; then
@@ -74,7 +84,7 @@ while true; do
         case "$a" in
           ''|*[!0-9]*) echo "bad number" > "$id.err"; continue ;;
         esac
-        input=/videos/bbb.mp4
+        if [ -f "$id.in" ]; then input="$id.in"; else input=/videos/bbb.mp4; fi
         [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
         ext=mp4
         pre="-ss $a"
@@ -105,7 +115,7 @@ while true; do
         if [ -z "$b" ] || [ -z "$c" ] || [ "$c" -lt 1 ] || [ "$c" -gt 20 ]; then
           echo "bad number" > "$id.err"; continue
         fi
-        input=/videos/bbb.mp4
+        if [ -f "$id.in" ]; then input="$id.in"; else input=/videos/bbb.mp4; fi
         [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
         ext=mp4
         pre="-ss $b -flags2 +export_mvs -export_side_data venc_params"
@@ -117,7 +127,7 @@ while true; do
         if [ -z "$a" ] || [ -z "$b" ] || [ "$b" -lt 1 ] || [ "$b" -gt 20 ]; then
           echo "bad number" > "$id.err"; continue
         fi
-        input=/videos/bbb.mp4
+        if [ -f "$id.in" ]; then input="$id.in"; else input=/videos/bbb.mp4; fi
         [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
         if ffmpeg -nostdin -y -ss "$a" -i "$input" -t "$b" \
             -vf "split[v][h];[h]histogram=level_height=140:scale_height=10,scale=384:-2[hist];[v][hist]overlay=W-w-20:H-h-20" \
@@ -136,7 +146,7 @@ while true; do
            || [ "$a" -lt 1 ] || [ "$a" -gt 600 ] || [ "$b" -gt 16 ]; then
           echo "bad number" > "$id.err"; continue
         fi
-        input=/videos/bbb.mp4
+        if [ -f "$id.in" ]; then input="$id.in"; else input=/videos/bbb.mp4; fi
         [ -f "$input" ] || { echo "video not found" > "$id.err"; continue; }
         if ffmpeg -nostdin -y -ss "$c" -i "$input" -t 10 -an \
             -c:v libx264 -preset veryfast -crf 23 -g "$a" -bf "$b" -sc_threshold 0 -b_strategy 0 \
@@ -163,6 +173,36 @@ while true; do
           *) echo "bad codec" > "$id.err"; continue ;;
         esac
         opts="-t $b -sn -dn -pix_fmt yuv420p $opts" ;;
+      hls)
+        work="work_$id"
+        mkdir -p "$work/in" "$work/out"
+        inputs=""; maps=""; vsm=""; n=0; ok=0
+        if tar -xf "$id.in" -C "$work/in" > "$id.log" 2>&1; then
+          for f in "$work"/in/bbb_*p.mp4; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f" .mp4)
+            name=${name#bbb_}
+            inputs="$inputs -i $f"
+            maps="$maps -map $n:v:0"
+            vsm="$vsm v:$n,name:$name"
+            n=$((n + 1))
+          done
+          if [ "$n" -gt 0 ] \
+             && ffmpeg -nostdin -y $inputs $maps -c copy -f hls -hls_time 2 -hls_playlist_type vod \
+                  -hls_flags independent_segments -master_pl_name master.m3u8 \
+                  -var_stream_map "${vsm# }" \
+                  -hls_segment_filename "$work/out/%v_%03d.ts" "$work/out/%v.m3u8" >> "$id.log" 2>&1 \
+             && tar -cf "$id.out.tar" -C "$work/out" . ; then
+            ok=1
+          fi
+        fi
+        rm -rf "$work"
+        if [ "$ok" -eq 1 ]; then
+          touch "$id.done"
+        else
+          mv "$id.log" "$id.err"
+        fi
+        continue ;;
       *) echo "bad operation" > "$id.err"; continue ;;
     esac
 

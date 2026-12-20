@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Lab</title>
+<style>
+  :root { --bg:#0e1116; --card:#161b22; --line:#2b3340; --text:#e6edf3; --muted:#8b98a9;
+          --accent:#7c5cff; --accent2:#22d3ee; --bad:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 2rem 1rem 1rem; text-align: center; }
+  header h1 { margin:0; font-size:2.4rem;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { color: var(--muted); margin:.4rem 0 0; }
+  main { max-width: 980px; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; }
+  h2 { margin: 0 0 .8rem; font-size: 1.05rem; }
+  #drop { border: 2px dashed var(--line); border-radius: 12px; padding: 2rem 1rem;
+          text-align: center; color: var(--muted); cursor: pointer; }
+  #drop.over { border-color: var(--accent); color: var(--text); }
+  #filename { color: var(--text); font-weight: 600; }
+  video { width: 100%; background: #000; border-radius: 8px; margin-top: .8rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: .6rem 0; }
+  label { color: var(--muted); }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+           border-radius: 6px; padding: .3rem .5rem; }
+  input[type=range] { accent-color: var(--accent); }
+  button { background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff; border: 0;
+           border-radius: 8px; padding: .6rem 1.4rem; font-size: 1rem; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .levels button { background: var(--bg); border: 1px solid var(--line); padding: .3rem .8rem;
+                   font-size: .9rem; margin-right: .3rem; }
+  .levels button.active { background: var(--accent); border-color: var(--accent); }
+  .bar { height: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2));
+          transition: width .4s; }
+  #fill.indeterminate { width: 40%; animation: slide 1.2s infinite ease-in-out; }
+  @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+  #error { color: var(--bad); margin: .4rem 0 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: .6rem; }
+  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+  .muted { color: var(--muted); }
+  .hidden { display: none; }
+  a { color: var(--accent2); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Video Lab</h1>
+  <p>Upload a video, convert it to a modern codec or build a streaming ladder, and watch the result.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Pick a video</h2>
+    <div id="drop">Drop a video here, or click to choose one (up to 100 MB)<br><span id="filename"></span></div>
+    <input id="file" type="file" accept="video/*" class="hidden">
+    <video id="source" controls class="hidden"></video>
+  </section>
+
+  <section class="card">
+    <h2>2. Choose what to do</h2>
+    <div class="row">
+      <label><input type="radio" name="mode" value="convert" checked> Convert to a codec</label>
+      <label><input type="radio" name="mode" value="ladder"> Make a streaming ladder (HLS)</label>
+    </div>
+    <div class="row" id="codec-row">
+      <label for="codec">Codec</label>
+      <select id="codec">
+        <option value="vp8">VP8 (WebM)</option>
+        <option value="vp9" selected>VP9 (WebM)</option>
+        <option value="h265">H.265 (MP4)</option>
+        <option value="av1">AV1 (MP4, slow)</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="duration">Length to process: <b id="duration-label"></b> s (from the start of the video)</label>
+      <input id="duration" type="range">
+    </div>
+    <button id="go" disabled>Start</button>
+  </section>
+
+  <section class="card hidden" id="progress-card">
+    <h2>3. Progress</h2>
+    <div class="bar"><div id="fill"></div></div>
+    <p id="status" class="muted"></p>
+    <p id="error"></p>
+  </section>
+
+  <section class="card hidden" id="result-card">
+    <h2>4. Result</h2>
+    <video id="out" controls muted></video>
+    <div class="row levels hidden" id="levels"></div>
+    <p id="now" class="muted"></p>
+    <p id="info" class="muted"></p>
+    <a id="download" class="hidden">Download the file</a>
+    <table id="rungs" class="hidden"></table>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const MAX_BYTES = 100 * 1024 * 1024;
+const CODEC_MIME = {
+  vp8: 'video/webm; codecs="vp8"',
+  vp9: 'video/webm; codecs="vp9"',
+  h265: 'video/mp4; codecs="hvc1"',
+  av1: 'video/mp4; codecs="av01.0.05M.08"',
+};
+let file = null;
+let hls = null;
+
+const drop = $("drop"), picker = $("file"), go = $("go");
+
+// ---- step 1: pick a video ----
+drop.onclick = () => picker.click();
+picker.onchange = () => setFile(picker.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => {
+  e.preventDefault();
+  drop.classList.remove("over");
+  setFile(e.dataTransfer.files[0]);
+};
+
+function setFile(f) {
+  if (!f) return;
+  if (f.size > MAX_BYTES) { alert("That file is larger than 100 MB."); return; }
+  file = f;
+  $("filename").textContent = f.name + " (" + (f.size / 1e6).toFixed(1) + " MB)";
+  const source = $("source");
+  source.src = URL.createObjectURL(f);
+  source.classList.remove("hidden");
+  go.disabled = false;
+}
+
+// ---- step 2: options ----
+function mode() { return document.querySelector("input[name=mode]:checked").value; }
+
+function applyMode() {
+  const ladder = mode() === "ladder";
+  $("codec-row").classList.toggle("hidden", ladder);
+  const d = $("duration");
+  d.min = ladder ? 10 : 1;
+  d.max = ladder ? 60 : 30;
+  d.value = ladder ? 20 : 10;
+  $("duration-label").textContent = d.value;
+}
+document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = applyMode);
+$("duration").oninput = () => { $("duration-label").textContent = $("duration").value; };
+applyMode();
+
+// ---- step 3: progress ----
+function showProgress(text, percent) {
+  $("progress-card").classList.remove("hidden");
+  const fill = $("fill");
+  if (percent === null) {
+    fill.classList.add("indeterminate");
+    fill.style.width = "";
+  } else {
+    fill.classList.remove("indeterminate");
+    fill.style.width = percent + "%";
+  }
+  $("status").textContent = text;
+  $("error").textContent = "";
+}
+
+function fail(message) {
+  $("fill").classList.remove("indeterminate");
+  $("status").textContent = "";
+  $("error").textContent = message;
+  go.disabled = false;
+}
+
+function errorMessage(xhr) {
+  try {
+    const detail = JSON.parse(xhr.responseText).detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) return detail.map(d => d.msg).join("; ");
+  } catch (e) { /* not JSON */ }
+  return "Server error (HTTP " + xhr.status + ")";
+}
+
+go.onclick = () => {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("duration", $("duration").value);
+  if (mode() === "convert") form.append("codec", $("codec").value);
+
+  go.disabled = true;
+  $("result-card").classList.add("hidden");
+  showProgress("Uploading… 0%", 0);
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/jobs/" + mode());
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) {
+      const percent = 100 * e.loaded / e.total;
+      showProgress("Uploading… " + Math.round(percent) + "%", percent);
+    }
+  };
+  xhr.upload.onload = () => showProgress("Upload finished, waiting for the server…", null);
+  xhr.onerror = () => fail("Could not reach the server.");
+  xhr.onload = () => {
+    if (xhr.status !== 202) { fail(errorMessage(xhr)); return; }
+    poll(JSON.parse(xhr.responseText).job_id);
+  };
+  xhr.send(form);
+};
+
+async function poll(jobId) {
+  const started = Date.now();
+  while (true) {
+    let job;
+    try {
+      job = await (await fetch("/jobs/" + jobId)).json();
+    } catch (e) {
+      fail("Lost the connection to the server.");
+      return;
+    }
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (job.status === "running") {
+      const percent = job.total > 1 ? 100 * job.step / job.total : null;
+      showProgress(job.message + "  (" + seconds + " s)", percent);
+    } else if (job.status === "done") {
+      showProgress("Done in " + seconds + " s", 100);
+      go.disabled = false;
+      showResult(job.result);
+      return;
+    } else {
+      fail(job.message);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+
+// ---- step 4: result ----
+function showResult(result) {
+  $("result-card").classList.remove("hidden");
+  const out = $("out");
+  if (hls) { hls.destroy(); hls = null; }
+  $("levels").classList.add("hidden");
+  $("levels").innerHTML = "";
+  $("rungs").classList.add("hidden");
+  $("download").classList.add("hidden");
+  $("now").textContent = "";
+  $("info").textContent = "";
+  if (result.kind === "video") showVideo(result, out); else showLadder(result, out);
+}
+
+function showVideo(result, out) {
+  out.src = result.url;
+  out.play().catch(() => {});
+  let text = result.codec.toUpperCase() + ", " + (result.size_bytes / 1e6).toFixed(2) + " MB. Click the speaker icon for sound.";
+  if (!out.canPlayType(CODEC_MIME[result.codec])) {
+    text += " Your browser may not be able to play this codec: use the download link.";
+  }
+  $("info").textContent = text;
+  const link = $("download");
+  link.href = result.url;
+  link.setAttribute("download", "");
+  link.classList.remove("hidden");
+}
+
+function showLadder(result, out) {
+  $("info").textContent = "The player switches renditions by itself as your bandwidth changes, or force one with the buttons.";
+  fillRungTable(result.rungs);
+
+  if (window.Hls && Hls.isSupported()) {
+    hls = new Hls();
+    hls.loadSource(result.url);
+    hls.attachMedia(out);
+
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      const box = $("levels");
+      box.classList.remove("hidden");
+      addLevelButton(box, "Auto", -1).classList.add("active");
+      hls.levels.forEach((level, i) => addLevelButton(box, level.height + "p", i));
+      out.play().catch(() => {});
+    });
+    hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
+      const level = hls.levels[data.level];
+      $("now").textContent = "Playing " + level.height + "p (" + Math.round(level.bitrate / 1000) + " kb/s)";
+    });
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) $("now").textContent = "Playback error: " + data.details;
+    });
+  } else if (out.canPlayType("application/vnd.apple.mpegurl")) {
+    out.src = result.url;  // Safari plays HLS natively
+    out.play().catch(() => {});
+  } else {
+    $("now").textContent = "This browser cannot play HLS.";
+  }
+}
+
+function addLevelButton(box, label, index) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.onclick = () => {
+    hls.currentLevel = index;  // -1 means automatic
+    for (const b of box.children) b.classList.remove("active");
+    button.classList.add("active");
+  };
+  box.appendChild(button);
+  return button;
+}
+
+function fillRungTable(rungs) {
+  const table = $("rungs");
+  table.innerHTML = "<tr><th>Rendition</th><th>Target</th><th>Actual</th><th>Size</th></tr>";
+  for (const r of rungs) {
+    const row = table.insertRow();
+    row.insertCell().textContent = r.resolution;
+    row.insertCell().textContent = r.target_kbps + " kb/s";
+    row.insertCell().textContent = r.actual_kbps + " kb/s";
+    row.insertCell().textContent = (r.size_bytes / 1e6).toFixed(2) + " MB";
+  }
+  table.classList.remove("hidden");
+}
+</script>
+</body>
+</html>

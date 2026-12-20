@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HLS ladder player</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1rem auto; max-width: 960px; }
+  video { width: 100%; background: #000; }
+  .row { margin: .6rem 0; }
+  button { margin-right: .3rem; padding: .3rem .8rem; cursor: pointer; }
+  button.active { background: #2563eb; color: #fff; }
+  #log { height: 10rem; overflow: auto; background: #111; color: #9fe; padding: .5rem; font: 12px/1.4 monospace; }
+</style>
+</head>
+<body>
+<h1>HLS ladder player</h1>
+<video id="video" controls muted autoplay playsinline></video>
+<div class="row">
+  Rendition: <b id="current">-</b> &nbsp;
+  Picture size: <b id="size">-</b> &nbsp;
+  Bandwidth estimate: <b id="bw">-</b>
+</div>
+<div class="row" id="buttons"></div>
+<div id="log"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script>
+const SRC = "/hls/master.m3u8";
+const video = document.getElementById("video");
+const logBox = document.getElementById("log");
+const buttons = document.getElementById("buttons");
+
+function log(text) {
+  const line = document.createElement("div");
+  line.textContent = video.currentTime.toFixed(1) + " s   " + text;
+  logBox.appendChild(line);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+if (Hls.isSupported()) {
+  const hls = new Hls();
+
+  function highlight(button) {
+    for (const b of buttons.children) b.classList.remove("active");
+    button.classList.add("active");
+  }
+
+  function addButton(label, index) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = () => {
+      hls.currentLevel = index;  // -1 means automatic
+      highlight(button);
+      log(index === -1 ? "mode: automatic" : "manual: " + label);
+    };
+    buttons.appendChild(button);
+    return button;
+  }
+
+  hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    highlight(addButton("Auto", -1));
+    hls.levels.forEach((level, i) => addButton(level.height + "p", i));
+    log("rungs: " + hls.levels.map(l => l.height + "p @ " + Math.round(l.bitrate / 1000) + " kb/s").join(", "));
+  });
+
+  hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
+    const level = hls.levels[data.level];
+    document.getElementById("current").textContent = level.height + "p";
+    log("switched to " + level.height + "p (" + Math.round(level.bitrate / 1000) + " kb/s)");
+  });
+
+  setInterval(() => {
+    document.getElementById("size").textContent =
+      video.videoWidth ? video.videoWidth + "x" + video.videoHeight : "-";
+    document.getElementById("bw").textContent =
+      hls.bandwidthEstimate ? Math.round(hls.bandwidthEstimate / 1000) + " kb/s" : "-";
+  }, 500);
+
+  hls.loadSource(SRC);
+  hls.attachMedia(video);
+} else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+  video.src = SRC;  // Safari plays HLS natively, but shows no rendition information
+  log("native HLS player: no rendition information available");
+}
+</script>
+</body>
+</html>

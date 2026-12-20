@@ -2,20 +2,29 @@ import io
 import os
 import tempfile
 from typing import Literal
+import uuid
 
 import numpy as np
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import Response, FileResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
+from pathlib import Path
 
 from services.color import ColorTranslator
 from services.image_tool import ImageTool
 from services.mini_jpeg import MiniJPEG
 from services import battle as battle_service
 from services.video_tool import CONVERT_EXT, VideoTool
+from services.ladder import Ladder
+from services.jobs import JobStore
 
 app = FastAPI()
+
+HLS_DIR = Path(os.environ.get("HLS_DIR", "/tmp/hls"))
+HLS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/hls", StaticFiles(directory=HLS_DIR), name="hls")
 
 MAX_CONVERT_UPLOAD = 100 * 1024 * 1024  # 100 MB
 
@@ -26,6 +35,7 @@ def health():
 color = ColorTranslator()
 mj = MiniJPEG()
 video_tool = VideoTool()
+ladder = Ladder(video_tool)
 
 class RGB(BaseModel):
     r: int = Field(ge=0, le=255)
@@ -282,3 +292,126 @@ def video_convert(
         media_type=f"video/{ext}",
         headers={"Content-Disposition": f'attachment; filename="converted_{codec}.{ext}"'},
     )
+
+@app.post("/video/ladder")
+def video_ladder(
+    start: int = Form(0, ge=0, le=550),
+    duration: int = Form(10, ge=1, le=20),
+):
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_path = os.path.join(tmp, "ladder.zip")
+        try:
+            ladder.build_zip(start, duration, zip_path)
+        except TimeoutError:
+            raise HTTPException(504, "video processing timed out")
+        except RuntimeError:
+            raise HTTPException(502, "video processing failed")
+        with open(zip_path, "rb") as f:
+            data = f.read()
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="bbb_ladder.zip"'},
+    )
+
+
+@app.post("/video/hls")
+def video_hls(
+    start: int = Form(0, ge=0, le=500),
+    duration: int = Form(30, ge=10, le=60),
+):
+    try:
+        manifest = ladder.build_hls(start, duration, HLS_DIR)
+    except TimeoutError:
+        raise HTTPException(504, "video processing timed out")
+    except RuntimeError:
+        raise HTTPException(502, "video processing failed")
+    return {"master_playlist": "/hls/master.m3u8", "player": "/player", "rungs": manifest}
+
+
+@app.get("/player")
+def player():
+    return FileResponse(Path(__file__).parent / "static" / "player.html")
+
+
+jobs = JobStore()
+
+UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", "/tmp/uploads"))
+RESULTS_DIR = Path(os.environ.get("RESULTS_DIR", "/tmp/results"))
+JOB_HLS_DIR = Path(os.environ.get("JOB_HLS_DIR", "/tmp/hls_jobs"))
+for directory in (UPLOAD_DIR, RESULTS_DIR, JOB_HLS_DIR):
+    directory.mkdir(parents=True, exist_ok=True)
+app.mount("/results", StaticFiles(directory=RESULTS_DIR), name="results")
+app.mount("/hls-jobs", StaticFiles(directory=JOB_HLS_DIR), name="hls-jobs")
+
+
+def save_job_upload(file):
+    """Save an upload for a background job and return its path."""
+    path = UPLOAD_DIR / f"{uuid.uuid4().hex}.video"
+    try:
+        save_upload(file, path, MAX_CONVERT_UPLOAD)
+    except HTTPException:
+        path.unlink(missing_ok=True)
+        raise
+    return path
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(Path(__file__).parent / "static" / "gui.html")
+
+
+@app.post("/jobs/convert", status_code=202)
+def job_convert(
+    file: UploadFile = File(...),
+    codec: Literal["vp8", "vp9", "h265", "av1"] = Form(...),
+    duration: int = Form(10, ge=1, le=30),
+):
+    in_path = save_job_upload(file)
+    job_id = jobs.create(total=1)
+    out_path = RESULTS_DIR / f"{job_id}.{CONVERT_EXT[codec]}"
+
+    def work(progress):
+        progress(0, f"Converting to {codec.upper()}…")
+        try:
+            video_tool.convert(str(in_path), codec, duration, str(out_path))
+        finally:
+            in_path.unlink(missing_ok=True)
+        return {
+            "kind": "video",
+            "codec": codec,
+            "url": f"/results/{out_path.name}",
+            "size_bytes": out_path.stat().st_size,
+        }
+
+    jobs.run(job_id, work)
+    return {"job_id": job_id}
+
+
+@app.post("/jobs/ladder", status_code=202)
+def job_ladder(
+    file: UploadFile = File(...),
+    duration: int = Form(20, ge=10, le=60),
+):
+    in_path = save_job_upload(file)
+    job_id = jobs.create(total=len(Ladder.RUNGS) + 1)
+    hls_dir = JOB_HLS_DIR / job_id
+    hls_dir.mkdir()
+
+    def work(progress):
+        try:
+            manifest = ladder.build_hls(0, duration, hls_dir, source=str(in_path), progress=progress)
+        finally:
+            in_path.unlink(missing_ok=True)
+        return {"kind": "hls", "url": f"/hls-jobs/{job_id}/master.m3u8", "rungs": manifest}
+
+    jobs.run(job_id, work)
+    return {"job_id": job_id}
+
+
+@app.get("/jobs/{job_id}")
+def job_status(job_id: str):
+    job = jobs.get(job_id)
+    if job is None:
+        raise HTTPException(404, "unknown job")
+    return job

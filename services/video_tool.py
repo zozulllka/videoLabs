@@ -10,12 +10,17 @@ VIDEO_TIMEOUT = 120  # encoding takes much longer than an image resize
 CONVERT_EXT = {"vp8": "webm", "vp9": "webm", "h265": "mp4", "av1": "mp4"}
 CONVERT_TIMEOUT = 300  # VP9 and AV1 encode slowly
 
+HLS_TIMEOUT = 120
 
 class VideoTool:
-    def change_resolution(self, resolution, start, duration, out_path):
-        """Cut `duration` seconds starting at `start` and re-encode at the given resolution."""
-        _run_job(None, out_path, "video", HEIGHTS[resolution], start, duration,
-                 out_ext="mp4", timeout=VIDEO_TIMEOUT)
+    def change_resolution(self, resolution, start, duration, out_path, bitrate=None, source=None):
+        """Cut a clip and re-encode it at the given height.
+        With bitrate (kb/s) it targets that bitrate instead of constant quality.
+        With source (a file path) it works on that video instead of the server's Big Buck Bunny."""
+        args = [HEIGHTS[resolution], start, duration]
+        if bitrate is not None:
+            args.append(bitrate)
+        _run_job(source, out_path, "video", *args, out_ext="mp4", timeout=VIDEO_TIMEOUT)
 
     def change_chroma(self, subsampling, start, duration, out_path):
         """Cut `duration` seconds from `start` and re-encode with the given chroma subsampling."""
@@ -64,6 +69,10 @@ class VideoTool:
         """Convert the first `duration` seconds of any video to VP8, VP9, H.265 or AV1."""
         _run_job(in_path, out_path, "convert", codec, duration,
                  out_ext=CONVERT_EXT[codec], timeout=CONVERT_TIMEOUT)
+
+    def package_hls(self, rungs_tar, out_path):
+        """Package the rendition MP4s inside rungs_tar as HLS; the result comes back as a tar."""
+        _run_job(rungs_tar, out_path, "hls", out_ext="tar", timeout=HLS_TIMEOUT)
 
 
 def summarize(probe):

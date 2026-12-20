@@ -177,3 +177,22 @@ Give it a first real task and let it complete it
 2) Codec converter
 Create an endpoint to convert any input video into VP8, VP9, H.265 and AV1
 Let your agent build it. You review it
+
+3) Codec Wars
+Encode BBB (20s) with the 4 codecs at the same bitrate
+Measure: encoding time, file size and quality with VMAF (FFmpeg libvmaf)
+Table + chart. Then the analysis, written by you, without AI: when is AV1 worth it?
+
+4) Encoding ladder
+Create an endpoint that generates an encoding ladder (e.g. 1080p, 720p, 480p, 360p) with bitrates you choose
+Reuse your previous methods (inheritance, composition…), don't repeat code
+Justify your ladder: why those resolutions and bitrates?
+
+5) Stream it
+Package your ladder as HLS or DASH (master playlist / MPD)
+Play it in a web player and show the quality switching between renditions
+
+6) GUI
+Build a frontend for your monster API, with AI: any language, tool or framework
+Upload a video, choose codec or ladder, see the progress, play the result
+A cool website is also accepted: be creative!

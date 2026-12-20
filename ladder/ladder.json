@@ -1,0 +1,30 @@
+[
+  {
+    "file": "bbb_1080p.mp4",
+    "resolution": "1080p",
+    "target_kbps": 5000,
+    "size_bytes": 4906476,
+    "actual_kbps": 3925
+  },
+  {
+    "file": "bbb_720p.mp4",
+    "resolution": "720p",
+    "target_kbps": 3000,
+    "size_bytes": 3085232,
+    "actual_kbps": 2468
+  },
+  {
+    "file": "bbb_480p.mp4",
+    "resolution": "480p",
+    "target_kbps": 1500,
+    "size_bytes": 1588896,
+    "actual_kbps": 1271
+  },
+  {
+    "file": "bbb_360p.mp4",
+    "resolution": "360p",
+    "target_kbps": 800,
+    "size_bytes": 867658,
+    "actual_kbps": 694
+  }
+]
