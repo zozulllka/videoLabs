@@ -13,10 +13,11 @@ from services.color import ColorTranslator
 from services.image_tool import ImageTool
 from services.mini_jpeg import MiniJPEG
 from services import battle as battle_service
-from services.video_tool import VideoTool
+from services.video_tool import CONVERT_EXT, VideoTool
 
 app = FastAPI()
 
+MAX_CONVERT_UPLOAD = 100 * 1024 * 1024  # 100 MB
 
 @app.get("/health")
 def health():
@@ -245,3 +246,39 @@ def video_gop(
         raise HTTPException(504, "video processing timed out")
     except RuntimeError:
         raise HTTPException(502, "video processing failed")
+
+def save_upload(file, path, max_bytes):
+    """Stream an upload to disk in 1 MB chunks, refusing files over max_bytes."""
+    size = 0
+    with open(path, "wb") as f:
+        while chunk := file.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > max_bytes:
+                raise HTTPException(413, "file too large")
+            f.write(chunk)
+
+
+@app.post("/video/convert")
+def video_convert(
+    file: UploadFile = File(...),
+    codec: Literal["vp8", "vp9", "h265", "av1"] = Form(...),
+    duration: int = Form(10, ge=1, le=30),
+):
+    ext = CONVERT_EXT[codec]
+    with tempfile.TemporaryDirectory() as tmp:
+        in_path = os.path.join(tmp, "in.video")
+        out_path = os.path.join(tmp, f"out.{ext}")
+        save_upload(file, in_path, MAX_CONVERT_UPLOAD)
+        try:
+            video_tool.convert(in_path, codec, duration, out_path)
+        except TimeoutError:
+            raise HTTPException(504, "conversion timed out")
+        except RuntimeError:
+            raise HTTPException(400, "could not convert this file")
+        with open(out_path, "rb") as f:
+            data = f.read()
+    return Response(
+        content=data,
+        media_type=f"video/{ext}",
+        headers={"Content-Disposition": f'attachment; filename="converted_{codec}.{ext}"'},
+    )

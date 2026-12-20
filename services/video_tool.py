@@ -7,6 +7,9 @@ from services.image_tool import _run_job
 HEIGHTS = {"240p": 240, "360p": 360, "480p": 480, "720p": 720, "1080p": 1080}
 VIDEO_TIMEOUT = 120  # encoding takes much longer than an image resize
 
+CONVERT_EXT = {"vp8": "webm", "vp9": "webm", "h265": "mp4", "av1": "mp4"}
+CONVERT_TIMEOUT = 300  # VP9 and AV1 encode slowly
+
 
 class VideoTool:
     def change_resolution(self, resolution, start, duration, out_path):
@@ -56,6 +59,11 @@ class VideoTool:
             _run_job(None, out_path, "gop", g, bf, start, out_ext="json", timeout=VIDEO_TIMEOUT)
             with open(out_path) as f:
                 return {"g": g, "bf": bf, **summarize_gop(json.load(f))}
+
+    def convert(self, in_path, codec, duration, out_path):
+        """Convert the first `duration` seconds of any video to VP8, VP9, H.265 or AV1."""
+        _run_job(in_path, out_path, "convert", codec, duration,
+                 out_ext=CONVERT_EXT[codec], timeout=CONVERT_TIMEOUT)
 
 
 def summarize(probe):

@@ -148,6 +148,21 @@ while true; do
           mv "$id.log" "$id.err"
         fi
         continue ;;
+      convert)
+        case "$b" in
+          ''|*[!0-9]*) echo "bad number" > "$id.err"; continue ;;
+        esac
+        if [ "$b" -lt 1 ] || [ "$b" -gt 30 ]; then
+          echo "bad number" > "$id.err"; continue
+        fi
+        case "$a" in
+          vp8)  ext=webm; opts="-c:v libvpx -crf 10 -b:v 1M -c:a libopus -b:a 96k" ;;
+          vp9)  ext=webm; opts="-c:v libvpx-vp9 -crf 32 -b:v 0 -row-mt 1 -deadline good -cpu-used 4 -c:a libopus -b:a 96k" ;;
+          h265) ext=mp4;  opts="-c:v libx265 -crf 28 -preset veryfast -tag:v hvc1 -c:a aac -b:a 128k -movflags +faststart" ;;
+          av1)  ext=mp4;  opts="-c:v libaom-av1 -crf 35 -b:v 0 -cpu-used 8 -row-mt 1 -c:a aac -b:a 128k -movflags +faststart" ;;
+          *) echo "bad codec" > "$id.err"; continue ;;
+        esac
+        opts="-t $b -sn -dn -pix_fmt yuv420p $opts" ;;
       *) echo "bad operation" > "$id.err"; continue ;;
     esac
 

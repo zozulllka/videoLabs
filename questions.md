@@ -167,3 +167,13 @@ Hint: FFmpeg histogram filter
 Create an endpoint that returns the frame type sequence (I / P / B) and the size of each frame
 Encode BBB with different -g and -bf values and compare
 Explain what you see in one paragraph, written by you, without AI
+
+# Practice 2 of Video Encoding
+1) Level up your agent
+Start from your agent setup in S2
+Improve it: a better AI_CONTEXT.md, project rules, reusable prompts or commands…
+Give it a first real task and let it complete it
+
+2) Codec converter
+Create an endpoint to convert any input video into VP8, VP9, H.265 and AV1
+Let your agent build it. You review it
